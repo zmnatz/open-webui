@@ -11,6 +11,7 @@ import { getChatListByFolderId } from '$lib/apis/chats';
 import { getModels } from '$lib/apis';
 import type { Model } from '$lib/stores';
 import type { FolderAutomation } from '$lib/apis/automations';
+import type { Canvas } from '$lib/apis/canvases';
 import type { FolderTag } from '$lib/utils/tags';
 import { isMachine, machineIdOf } from '$lib/utils/machines';
 
@@ -59,6 +60,8 @@ export type FolderState = {
 	users?: FolderUser[];
 	/** The first page. */
 	notes?: { items: any[]; total: number };
+	/** The first page. */
+	canvases?: { items: Canvas[]; total: number };
 	automations?: FolderAutomation[];
 	agentModels: {
 		machineId: string;

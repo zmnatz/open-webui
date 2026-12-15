@@ -5064,6 +5064,7 @@
 					chats: $i18n.t('Chats'),
 					tasks: $i18n.t('Tasks'),
 					notes: $i18n.t('Notes'),
+					canvases: $i18n.t('Canvases'),
 					automations: $i18n.t('Automations'),
 					knowledge: $i18n.t('Knowledge')
 				}[folderSection];

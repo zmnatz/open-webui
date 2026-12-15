@@ -486,6 +486,43 @@ export const getFolderNotes = async (
 	return res;
 };
 
+export const getFolderCanvases = async (
+	token: string,
+	id: string,
+	page: number = 1,
+	query: string = ''
+) => {
+	let error = null;
+
+	const params = new URLSearchParams({ page: String(page), ...(query ? { query } : {}) });
+	const res = await fetch(
+		`${WEBUI_API_BASE_URL}/folders/${encodeURIComponent(id)}/canvases?${params}`,
+		{
+			method: 'GET',
+			headers: {
+				Accept: 'application/json',
+				'Content-Type': 'application/json',
+				authorization: `Bearer ${token}`
+			}
+		}
+	)
+		.then(async (res) => {
+			if (!res.ok) throw await res.json();
+			return res.json();
+		})
+		.catch((err) => {
+			error = err?.detail ?? err;
+			console.error(err);
+			return null;
+		});
+
+	if (error) {
+		throw error;
+	}
+
+	return res;
+};
+
 export const getFolderTags = async (token: string, id: string, signal?: AbortSignal) => {
 	let error = null;
 

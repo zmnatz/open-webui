@@ -13,7 +13,8 @@
 		showFileNavPath,
 		socket,
 		selectedFolder,
-		user
+		user,
+		canUseCanvas
 	} from '$lib/stores';
 	import { updateUserSettings } from '$lib/apis/users';
 	import type { AppLayoutContext } from '$lib/types';
@@ -71,6 +72,7 @@
 	import {
 		updateFolderById,
 		getFolderNotes,
+		getFolderCanvases,
 		getFolderTags,
 		getFolderUsers,
 		updateFolderChatStatus,
@@ -88,6 +90,8 @@
 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
 	import FolderAutomations from './FolderAutomations.svelte';
 	import FolderNotes from './FolderNotes.svelte';
+	import FolderCanvases from './FolderCanvases.svelte';
+	import type { Canvas } from '$lib/apis/canvases';
 	import FolderKnowledge from './FolderKnowledge.svelte';
 	import FolderOverview from './FolderOverview.svelte';
 	import Tasks from '$lib/components/tasks/Tasks.svelte';
@@ -105,7 +109,7 @@
 
 	export let folder: FolderDetails | null = null;
 	export let readOnly = false;
-	/** Which part of the folder is showing: its overview, files, chats, notes, automations or knowledge. */
+	/** Which part of the folder is showing: its overview, files, chats, notes, canvases, automations or knowledge. */
 	export let folderSection: FolderSection = 'overview';
 
 	// The page is saved with the folder's tabs, so it opens exactly as it was left.
@@ -153,6 +157,46 @@
 		($user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true));
 	$: if (!canUseNotes && folderSection === 'notes') folderSection = 'overview';
 
+	let canvases: Canvas[] = [];
+	let canvasesTotal = 0;
+	let canvasesPage = 1;
+	let canvasesLoading = false;
+	let canvasesView: FolderCanvases;
+
+	$: if (!$canUseCanvas && folderSection === 'canvases') folderSection = 'overview';
+
+	// Refreshes keep every page already loaded.
+	async function loadCanvases(pages = canvasesPage) {
+		const folderId = folder?.id;
+		if (!folderId || !$canUseCanvas) return;
+		const state = getFolderState(folderId);
+		canvasesLoading = true;
+		try {
+			const results = await Promise.all(
+				Array.from({ length: pages }, (_, index) =>
+					getFolderCanvases(localStorage.token, folderId, index + 1, itemQuery.trim())
+				)
+			);
+			// Only the unsearched first page is what the folder's cache shows next time.
+			if (!itemQuery.trim()) state.canvases = results[0];
+			if (folder?.id !== folderId) return;
+			canvases = [
+				...new Map(
+					results.flatMap((page) => page.items as Canvas[]).map((canvas) => [canvas.id, canvas])
+				).values()
+			];
+			canvasesTotal = results[results.length - 1].total;
+			canvasesPage = pages;
+		} catch (error) {
+			if (folder?.id === folderId) toast.error(`${error}`);
+		} finally {
+			canvasesLoading = false;
+		}
+	}
+
+	async function loadMoreCanvases() {
+		if (!canvasesLoading) await loadCanvases(canvasesPage + 1);
+	}
 	// Refreshes keep every page already loaded.
 	async function loadNotes(pages = notesPage) {
 		const folderId = folder?.id;
@@ -180,28 +224,33 @@
 		}
 	}
 
-	// One search for the notes, automations and knowledge tabs; it starts empty on each tab.
+	// One search for the notes, canvases, automations and knowledge tabs; it starts empty on each tab.
 	let itemQuery = '';
 	let itemSearchInput: HTMLInputElement;
 	let itemQuerySection = '';
 	let itemTimer: ReturnType<typeof setTimeout>;
 	$: if (folderSection !== itemQuerySection) {
-		const hadNotesQuery = itemQuerySection === 'notes' && itemQuery;
+		const hadQuery = itemQuerySection && itemQuery;
+		const previous = itemQuerySection;
 		itemQuerySection = folderSection;
 		itemQuery = '';
-		if (hadNotesQuery) void loadNotes(1);
+		if (hadQuery && previous === 'notes') void loadNotes(1);
+		if (hadQuery && previous === 'canvases') void loadCanvases(1);
 	}
 	$: itemSearchLabel =
 		folderSection === 'notes'
 			? $i18n.t('Search Notes')
-			: folderSection === 'automations'
-				? $i18n.t('Search Automations')
-				: $i18n.t('Search Knowledge');
-	// Notes are paged, so the server searches them; automations and knowledge are all loaded.
+			: folderSection === 'canvases'
+				? $i18n.t('Search canvases')
+				: folderSection === 'automations'
+					? $i18n.t('Search Automations')
+					: $i18n.t('Search Knowledge');
+	// Notes and canvases are paged, so the server searches them; automations and knowledge are all loaded.
 	function itemQueryChanged() {
-		if (folderSection !== 'notes') return;
+		if (folderSection !== 'notes' && folderSection !== 'canvases') return;
+		const reload = folderSection === 'notes' ? loadNotes : loadCanvases;
 		clearTimeout(itemTimer);
-		itemTimer = setTimeout(() => void loadNotes(1), 250);
+		itemTimer = setTimeout(() => void reload(1), 250);
 	}
 
 	async function loadMoreNotes() {
@@ -249,6 +298,7 @@
 		'chats',
 		'tasks',
 		'notes',
+		'canvases',
 		'knowledge',
 		'automations'
 	];
@@ -265,6 +315,7 @@
 		chats: $i18n.t('Chats'),
 		tasks: $i18n.t('Tasks'),
 		notes: $i18n.t('Notes'),
+		canvases: $i18n.t('Canvases'),
 		automations: $i18n.t('Automations'),
 		knowledge: $i18n.t('Knowledge')
 	} satisfies Record<FolderSection, string>;
@@ -274,6 +325,7 @@
 		(id) =>
 			(id !== 'files' || filesTarget) &&
 			(id !== 'notes' || canUseNotes) &&
+			(id !== 'canvases' || $canUseCanvas) &&
 			(id !== 'tasks' || canUseTasks) &&
 			(id !== 'automations' || canUseAutomations)
 	);
@@ -324,6 +376,7 @@
 	function showSection(section: FolderSection, save = true) {
 		folderSection = section;
 		if (section === 'notes') void loadNotes();
+		if (section === 'canvases') void loadCanvases();
 		if (section === 'automations') void loadAutomations();
 		if (save) saveFolderPage();
 	}
@@ -1228,7 +1281,13 @@
 
 	onMount(() => {
 		const unregister = registerFolderRefreshHandler((id) => {
-			if (id == null || id === folder?.id) return Promise.all([load(), loadNotes()]);
+			if (id == null || id === folder?.id)
+				return Promise.all([
+					load(),
+					loadNotes(),
+					// Not on the Overview, so only a tab that is showing them reloads.
+					folderSection === 'canvases' ? loadCanvases() : undefined
+				]);
 		});
 		const connection = $socket;
 		const events = (event: {
@@ -1313,9 +1372,13 @@
 		automations = state.automations ?? [];
 		notes = state.notes?.items ?? [];
 		notesTotal = state.notes?.total ?? 0;
+		canvases = state.canvases?.items ?? [];
+		canvasesTotal = state.canvases?.total ?? 0;
 		void loadOptions();
 		void load(true);
 		void loadNotes(1);
+		// Fetched when the Canvases tab opens: nothing else on the folder page shows them.
+		canvasesPage = 1;
 		void loadAutomations();
 	}
 
@@ -1813,7 +1876,7 @@
 				</Dropdown>
 			</div>
 		</div>
-	{:else if folderSection === 'notes' || folderSection === 'automations' || folderSection === 'knowledge'}
+	{:else if folderSection === 'notes' || folderSection === 'canvases' || folderSection === 'automations' || folderSection === 'knowledge'}
 		<!-- The same search row as chats and tasks; notes search the server, the others what's loaded. -->
 		<div class="flex h-8 shrink-0 items-center gap-1 px-3 pb-1">
 			<label
@@ -1859,6 +1922,17 @@
 							aria-label={$i18n.t('New Note')}
 							title={$i18n.t('New Note')}
 							on:click={() => notesView?.startNew()}
+							><Plus className="size-3.5" strokeWidth="2" /></button
+						>
+					{/if}
+				{:else if folderSection === 'canvases'}
+					{#if !readOnly}
+						<button
+							type="button"
+							class={iconButton}
+							aria-label={$i18n.t('New canvas')}
+							title={$i18n.t('New canvas')}
+							on:click={() => canvasesView?.startNew()}
 							><Plus className="size-3.5" strokeWidth="2" /></button
 						>
 					{/if}
@@ -2048,6 +2122,18 @@
 				canCreate={!readOnly}
 				onReload={() => loadNotes()}
 				onMore={loadMoreNotes}
+			/>
+		{:else if folderSection === 'canvases'}
+			<FolderCanvases
+				bind:this={canvasesView}
+				query={itemQuery}
+				folderId={folder?.id ?? ''}
+				{canvases}
+				total={canvasesTotal}
+				loading={canvasesLoading}
+				canCreate={!readOnly}
+				onReload={() => loadCanvases()}
+				onMore={loadMoreCanvases}
 			/>
 		{:else if folderSection === 'tasks' && folder}
 			{#key JSON.stringify(folder.meta?.statuses ?? null)}

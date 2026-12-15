@@ -10,6 +10,7 @@ export type FolderSection =
 	| 'chats'
 	| 'tasks'
 	| 'notes'
+	| 'canvases'
 	| 'automations'
 	| 'knowledge';
 export type FolderActivity = 'unread' | 'generating' | 'waiting_for_approval' | 'idle';

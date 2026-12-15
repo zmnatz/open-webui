@@ -30,13 +30,15 @@ from open_webui.models.folders import (
 )
 from open_webui.models.groups import Groups
 from open_webui.models.memories import Memories
+from open_webui.models.canvases import CanvasListResponse, Canvases, CanvasUserResponse
 from open_webui.models.notes import NoteListResponse, Notes, NoteUserResponse
 from open_webui.models.shared_chats import ChatShareMode
 from open_webui.models.tasks import Tasks, task_statuses
 from open_webui.models.users import Users
 from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
 from open_webui.routers.notes import check_notes_access, truncate_note_data
-from open_webui.socket.main import close_note
+from open_webui.routers.canvases import check_canvas_enabled
+from open_webui.socket.main import close_canvas, close_note
 from open_webui.runs import has_active_runs, stop_item_runs
 from open_webui.utils.access_control import (
     has_permission,
@@ -1018,6 +1020,61 @@ async def get_folder_notes(
     )
 
 
+class FolderCanvasResponse(CanvasUserResponse):
+    write_access: bool = False
+
+
+class FolderCanvasListResponse(CanvasListResponse):
+    items: list[FolderCanvasResponse]
+
+
+@router.get('/{id}/canvases', response_model=FolderCanvasListResponse)
+async def get_folder_canvases(
+    request: Request,
+    id: str,
+    page: int = Query(1, ge=1),
+    query: Optional[str] = Query(None, max_length=256),
+    user=Depends(get_verified_user),
+    db: AsyncSession = Depends(get_async_session),
+):
+    """The folder's canvases, whoever made them. Anyone who can read the folder can read its canvases."""
+    folder = await check_folder_read_access(request, id, user, db)
+    await check_canvas_enabled(user, db)
+    # No principal in the filter: read access to the folder was checked above, so every canvas in it is readable
+    # and the per-canvas grant and folder-tree lookups are skipped, as in the folder's notes.
+    filter = {'folder_id': id, **({'query': query} if query else {})}
+    result = await Canvases.search_canvases(
+        user.id, filter, skip=(page - 1) * FOLDER_PAGE_SIZE, limit=FOLDER_PAGE_SIZE, db=db
+    )
+    has_write = (
+        user.role == 'admin' or folder.user_id == user.id or await _has_folder_access(user.id, folder, 'write', db)
+    )
+    shared_write = (
+        set()
+        if has_write
+        else await AccessGrants.get_accessible_resource_ids(
+            user_id=user.id,
+            resource_type='canvas',
+            resource_ids=[canvas.id for canvas in result.items],
+            permission='write',
+            db=db,
+        )
+    )
+    return FolderCanvasListResponse(
+        items=[
+            FolderCanvasResponse(
+                **{
+                    # The list shows titles, owners and dates; the elements come with the canvas itself.
+                    **canvas.model_dump(exclude={'data'}),
+                    'write_access': has_write or canvas.user_id == user.id or canvas.id in shared_write,
+                }
+            )
+            for canvas in result.items
+        ],
+        total=result.total,
+    )
+
+
 @router.get('/{id}/users')
 async def get_folder_users(
     request: Request, id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)
@@ -1179,9 +1236,15 @@ async def delete_folder_by_id(
                             for chat_id in await Chats.get_internal_chat_ids_by_note_id(note.id, db=db):
                                 await Chats.delete_chat_by_id(chat_id, db=db)
                             await close_note(note)
+                        for canvas_id in await Canvases.get_canvas_ids_by_folder_id_and_user_id(
+                            folder_id, folder_owner_id, db=db
+                        ):
+                            await Canvases.delete_canvas_by_id(canvas_id, db=db)
+                            await close_canvas(canvas_id)
 
                     await Chats.move_chats_by_folder_id(folder_id, None, db=db)
                     await Notes.move_notes_by_folder_id(folder_id, None, db=db)
+                    await Canvases.move_canvases_by_folder_id(folder_id, None, db=db)
 
                     # Clean up access grants for this folder
                     await AccessGrants.revoke_all_access('folder', folder_id, db=db)

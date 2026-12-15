@@ -1246,6 +1246,22 @@ def _note_pages(data: dict) -> list[dict]:
     return [{'id': page['id'], 'title': page['title'], 'parent_id': page.get('parent_id')} for page in data['pages']]
 
 
+async def _new_item_folder_id(
+    user_id: str, chat_id: Optional[str], metadata: Optional[dict], in_folder: Optional[bool]
+) -> Optional[str]:
+    """The folder a new note or canvas goes in: the chat's folder, when the user can add to it."""
+    if in_folder is False:
+        return None
+    from open_webui.utils.access_control.folders import has_folder_write_access
+
+    folder_id = await Chats.get_chat_folder_id(chat_id, user_id) if is_saved_chat_id(chat_id) else None
+    # A temporary chat has no saved record; its folder comes with the request.
+    folder_id = folder_id or (metadata or {}).get('folder_id')
+    if folder_id and await has_folder_write_access(user_id, folder_id):
+        return folder_id
+    return None
+
+
 async def manage_note(
     method: Literal['view', 'create', 'update'],
     note_id: Optional[str] = None,
@@ -1662,9 +1678,11 @@ async def manage_canvas(
     title: Optional[str] = None,
     operations: Optional[list[dict]] = None,
     open: Optional[bool] = None,
+    in_folder: Optional[bool] = None,
     __user__: dict = None,
     __metadata__: dict = None,
     __event_emitter__: callable = None,
+    __chat_id__: str = None,
 ) -> str:
     """
     View, create, update or delete a canvas: a shared whiteboard of nodes (boxes, sticky notes, groups, ink) and edges (arrows) that people edit live.
@@ -1688,6 +1706,7 @@ async def manage_canvas(
     :param title: The canvas title: required for create, renames on update
     :param operations: Element operations for create or update
     :param open: Open the canvas beside the chat. Create and update open it unless this is false; view opens it only when true
+    :param in_folder: Create the canvas in the chat's folder, which is the default when the chat is in a folder; false creates it outside. Only for create
     :return: JSON with the canvas, or what was applied
     """
     if not __user__:
@@ -1708,7 +1727,8 @@ async def manage_canvas(
         if method == 'create':
             if not title or not title.strip():
                 return JSONCodec.dumps({'error': 'title is required to create a canvas'})
-            canvas = await Canvases.insert_new_canvas(user.id, CanvasForm(title=title.strip()))
+            folder_id = await _new_item_folder_id(user.id, __chat_id__, __metadata__, in_folder)
+            canvas = await Canvases.insert_new_canvas(user.id, CanvasForm(title=title.strip(), folder_id=folder_id))
             applied = []
             if operations:
                 try:
@@ -1719,7 +1739,14 @@ async def manage_canvas(
             if open is not False:
                 await open_beside_chat(canvas.id)
             return JSONCodec.dumps(
-                {'status': 'success', 'id': canvas.id, 'title': canvas.title, 'applied': applied}, ensure_ascii=False
+                {
+                    'status': 'success',
+                    'id': canvas.id,
+                    'title': canvas.title,
+                    'folder_id': canvas.folder_id,
+                    'applied': applied,
+                },
+                ensure_ascii=False,
             )
 
         canvas = await Canvases.get_canvas_by_id(id) if id else None

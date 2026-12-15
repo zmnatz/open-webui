@@ -220,6 +220,9 @@ class CanvasTable:
                     )
                 )
 
+            if filter.get('folder_id'):
+                stmt = stmt.filter(Canvas.folder_id == filter['folder_id'])
+
             view_option = filter.get('view_option')
             if view_option == 'created':
                 stmt = stmt.filter(Canvas.user_id == user_id)
@@ -287,6 +290,20 @@ class CanvasTable:
             await db.execute(update(Canvas).where(Canvas.id == id).values(**values))
             await db.commit()
             return await self.get_canvas_by_id(id, db=db)
+
+    async def get_canvas_ids_by_folder_id_and_user_id(
+        self, folder_id: str, user_id: str, db: AsyncSession | None = None
+    ) -> list[str]:
+        async with get_async_db_context(db) as db:
+            result = await db.execute(select(Canvas.id).filter_by(folder_id=folder_id, user_id=user_id))
+            return list(result.scalars().all())
+
+    async def move_canvases_by_folder_id(
+        self, folder_id: str, new_folder_id: str | None, db: AsyncSession | None = None
+    ) -> None:
+        async with get_async_db_context(db) as db:
+            await db.execute(update(Canvas).filter_by(folder_id=folder_id).values(folder_id=new_folder_id))
+            await db.commit()
 
     async def delete_canvas_by_id(self, id: str, db: AsyncSession | None = None) -> bool:
         async with get_async_db_context(db) as db:
