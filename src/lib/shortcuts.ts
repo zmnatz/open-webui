@@ -70,6 +70,7 @@ export enum Shortcut {
 	DENY_TOOL_CALL = 'denyToolCall',
 	COPY_LAST_CODE_BLOCK = 'copyLastCodeBlock',
 	COPY_LAST_RESPONSE = 'copyLastResponse',
+	READ_ALOUD_LAST_RESPONSE = 'readAloudLastResponse',
 	STOP_GENERATING = 'stopGenerating',
 
 	//Voice
@@ -115,7 +116,8 @@ export const CONFIGURABLE_SHORTCUTS = [
 	Shortcut.ALLOW_TOOL_CALL,
 	Shortcut.DENY_TOOL_CALL,
 	Shortcut.COPY_LAST_CODE_BLOCK,
-	Shortcut.COPY_LAST_RESPONSE
+	Shortcut.COPY_LAST_RESPONSE,
+	Shortcut.READ_ALOUD_LAST_RESPONSE
 ] as const;
 
 export type ConfigurableShortcut = (typeof CONFIGURABLE_SHORTCUTS)[number];
@@ -161,7 +163,8 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
 	[Shortcut.ALLOW_TOOL_CALL]: 'Cmd+Alt+Enter',
 	[Shortcut.DENY_TOOL_CALL]: 'Cmd+Alt+Backspace',
 	[Shortcut.COPY_LAST_CODE_BLOCK]: 'Cmd+Shift+;',
-	[Shortcut.COPY_LAST_RESPONSE]: 'Cmd+Shift+C'
+	[Shortcut.COPY_LAST_RESPONSE]: 'Cmd+Shift+C',
+	[Shortcut.READ_ALOUD_LAST_RESPONSE]: 'Cmd+Alt+R'
 };
 
 export const keybindings = writable<KeybindingsMap>({ ...DEFAULT_KEYBINDINGS });
@@ -584,6 +587,14 @@ export const shortcuts: ShortcutRegistry = {
 		keys: ['mod', 'shift', 'C'],
 		category: 'Message',
 		configurable: true
+	},
+	[Shortcut.READ_ALOUD_LAST_RESPONSE]: {
+		name: (t) => t('settings.personal.shortcuts.readAloudLastResponse.label'),
+		description: (t) => t('settings.personal.shortcuts.readAloudLastResponse.description'),
+		keys: ['mod', 'alt', 'R'],
+		category: 'Message',
+		configurable: true,
+		tooltip: 'Toggles read aloud on the last response.'
 	},
 	[Shortcut.COPY_LAST_CODE_BLOCK]: {
 		name: (t) => t('settings.personal.shortcuts.copyLastCodeBlock.label'),

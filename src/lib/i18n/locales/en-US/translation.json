@@ -5158,6 +5158,8 @@
 	"settings.personal.shortcuts.prevTab.label": "Previous Tab",
 	"settings.personal.shortcuts.quickOpen.description": "Find and open a file in the side panel.",
 	"settings.personal.shortcuts.quickOpen.label": "Quick Open",
+	"settings.personal.shortcuts.readAloudLastResponse.description": "Start or stop reading the last response aloud.",
+	"settings.personal.shortcuts.readAloudLastResponse.label": "Read Last Response Aloud",
 	"settings.personal.shortcuts.regenerateResponse.description": "Generate a new version of the last response.",
 	"settings.personal.shortcuts.regenerateResponse.label": "Regenerate Response",
 	"settings.personal.shortcuts.resetDefaults.label": "Reset Defaults",
