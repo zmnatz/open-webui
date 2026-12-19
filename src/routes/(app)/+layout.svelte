@@ -405,6 +405,10 @@
 					console.log('Shortcut triggered: COPY_LAST_RESPONSE');
 					event.preventDefault();
 					chatElements('.copy-response-button').at(-1)?.click();
+				} else if (shortcut === Shortcut.READ_ALOUD_LAST_RESPONSE) {
+					console.log('Shortcut triggered: READ_ALOUD_LAST_RESPONSE');
+					event.preventDefault();
+					chatElements('.read-aloud-button').at(-1)?.click();
 				} else if (shortcut === Shortcut.TOGGLE_SIDEBAR) {
 					console.log('Shortcut triggered: TOGGLE_SIDEBAR');
 					event.preventDefault();
